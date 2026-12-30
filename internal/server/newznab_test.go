@@ -211,12 +211,15 @@ func TestNewznabFindsFilmsUnderOtherNames(t *testing.T) {
 		fakes.Film{ID: 9, Name: "Die Insel der besonderen Kinder", Original: "Miss Peregrine's Home for Peculiar Children", Year: 2016, IMDb: "tt0000009"},
 		fakes.Film{ID: 10, Name: "Kingsman: The Secret Service", Year: 2015, IMDb: "tt0000010"},
 		fakes.Film{ID: 11, Series: true, Name: "Haus des Geldes", Original: "La casa de papel", Year: 2017, IMDb: "tt0000011", TVDB: 78},
-		fakes.Film{ID: 12, Series: true, Name: "Die Reise", Original: "The Journey", Year: 2007, IMDb: "tt0000012", TVDB: 79})
+		fakes.Film{ID: 12, Series: true, Name: "Die Reise", Original: "The Journey", Year: 2007, IMDb: "tt0000012", TVDB: 79},
+		fakes.Film{ID: 13, Name: "Midnight Episode", Year: 1950, IMDb: "tt0000013"},
+		fakes.Film{ID: 14, Name: "Eine starke Welt: Episode 0", Original: "Strong World: Episode 0", Year: 2010, IMDb: "tt0000014"})
 	t.Cleanup(films.Close)
 	f.titles.UseServers(films.URL+"/tmdb", films.URL+"/tvmaze")
 	for _, name := range []string{"Die.Insel.der.besonderen.Kinder.2016.German.1080p.BluRay.x264-A", "Kingsman.The.Secret.Service.2014.German.1080p.BluRay.x264-B",
 		"Haus.des.Geldes.S01E02.German.720p.WEB.x264-C", "Haus.des.Geldes.S01E03.German.720p.WEB.x264-C",
-		"Die.Reise.E03.German.720p.WEB.x264-D", "Die.Reise.E446.German.720p.WEB.x264-D"} {
+		"Die.Reise.E03.German.720p.WEB.x264-D", "Die.Reise.E446.German.720p.WEB.x264-D",
+		"Midnight.Episode.1950.German.1080p.BluRay.x264-E", "Strong.World.Episode.0.German.2010.1080p.BluRay.x264-E"} {
 		f.post(fakes.Upload(name, fakes.Volumes("file", 1), 200, 0))
 	}
 	f.check(f.store.SaveMetadata(store.Metadata{Enabled: true, TMDBKey: "key"}))
@@ -229,6 +232,9 @@ func TestNewznabFindsFilmsUnderOtherNames(t *testing.T) {
 		"t=movie&q=Kingsman+The+Secret+Service+2014": 1, "t=movie&q=Kingsman+The+Secret+Service+2009": 0, "t=movie&imdbid=0000010": 1,
 		"t=movie&q=Miss+Peregrines+Home+for+Peculiar+Children+2016": 1, "t=movie&q=Miss+Peregrines+Home+for+Peculiar+Children+2016&cat=5000": 0,
 		"t=tvsearch&q=La+casa+de+papel": 2, "t=tvsearch&q=La+casa+de+papel&season=1&ep=3": 1, "t=search&q=La+casa+de+papel+S01E02": 1, "t=search&q=La+casa+de+papel+S02": 0,
+		// "Episode" as part of the title of a film
+		"t=movie&imdbid=0000013&cat=2000": 1, "t=movie&q=Midnight+Episode+1950&cat=2000": 1, "t=search&q=Midnight+Episode+1950": 1,
+		"t=movie&imdbid=0000014&cat=2000": 1, "t=movie&q=Eine+starke+Welt+Episode+0+2010&cat=2000": 1,
 		"t=search&q=Geldes": 2, "t=search&q=2015": 0,
 		"t=search&q=Die+Reise+446": 1, "t=search&q=The+Journey+446": 1, "t=search&q=The+Journey+E446": 1, "t=search&q=The+Journey+447": 0,
 		"t=tvsearch&tvdbid=79&season=1&ep=3": 1, "t=tvsearch&q=The+Journey&season=1&ep=3": 1, "t=tvsearch&tvdbid=79&season=2&ep=3": 0,
