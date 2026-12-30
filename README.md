@@ -2,6 +2,9 @@
 
 A Usenet indexer: reads headers from your news server, combines them into releases and makes them searchable through a web interface and an API. One Go program with PostgreSQL, delivered as two containers for amd64 and arm64. The interface speaks English and German.
 
+> [!WARNING]
+> **Nearly everything here is AI-generated ("AI slop").** Newzdex was only ever meant as a private project. The code has not been reviewed by a human. Use it at your own risk.
+
 **Status: beta.** So far it has only been in long-term use on one server with one provider. Make a [backup](#operation) before you update.
 
 The indexer stores headers, not files. What you index, share and download with it is your own responsibility: follow the law where you live, and do not offer others a search for works that you may not distribute.
