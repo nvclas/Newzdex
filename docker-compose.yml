@@ -1,0 +1,60 @@
+name: newzdex
+
+services:
+  indexer:
+    image: ghcr.io/nvclas/newzdex:latest
+    container_name: newzdex
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+      PGHOST: db
+      PGDATABASE: indexer
+      PGUSER: indexer
+      PGPASSWORD: ${DB_PASSWORD:-indexer}
+      PGSSLMODE: disable # stays in the internal network
+    networks: [default, database]
+    # The container itself stores nothing
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: &logging
+      options: { max-size: 10m, max-file: "3" }
+
+  db:
+    image: postgres:18-alpine
+    container_name: newzdex-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: indexer
+      POSTGRES_USER: indexer
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-indexer} # applies only to the first start
+    command:
+      - postgres
+      - -cshared_buffers=${DB_MEMORY:-256MB}
+      - -cmax_wal_size=2GB
+      - -ccheckpoint_timeout=15min
+      - -cwal_compression=on
+      - -cautovacuum_vacuum_scale_factor=0.05
+      - -crandom_page_cost=1.1
+      - -cjit=off
+    shm_size: 256mb
+    volumes:
+      - db:/var/lib/postgresql
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "indexer", "-d", "indexer"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    logging: *logging
+
+networks:
+  database:
+    internal: true # the database cannot be reached from outside
+
+volumes:
+  db:

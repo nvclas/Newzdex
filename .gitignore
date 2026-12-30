@@ -1,0 +1,10 @@
+/newzdex
+*.exe
+*.prof
+
+# contain passwords
+.env
+*.dump
+
+.idea/
+.vscode/

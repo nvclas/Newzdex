@@ -1,0 +1,4 @@
+# Same line endings on every system, and no changes at all to test data
+* text=auto eol=lf
+**/testdata/** -text
+*.woff2 binary
