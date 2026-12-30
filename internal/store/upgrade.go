@@ -8,7 +8,7 @@ import (
 
 // rules is the version of the rules in refresh.go and parse. Whoever changes
 // something there that should apply to what is stored already increases it.
-const rules = 10
+const rules = 11
 
 const saveRules = "INSERT INTO settings VALUES ('rules', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value"
 

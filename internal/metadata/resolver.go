@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/url"
@@ -71,6 +72,9 @@ func (r *Resolver) Update(ctx context.Context, progress func(done, total int64))
 
 func (r *Resolver) find(ctx context.Context, p store.PendingTitle) (*store.Title, error) {
 	source, id, _ := strings.Cut(p.Key, ":")
+	if source == store.EpisodeSource {
+		return r.search(ctx, wanted{name: p.Attributes.FullTitle})
+	}
 	source, kind, _ := strings.Cut(source, "-")
 	series := p.Attributes.Series() || kind == "tv" || source == "tv"
 	if source != "movie" && source != "tv" {
@@ -78,7 +82,7 @@ func (r *Resolver) find(ctx context.Context, p store.PendingTitle) (*store.Title
 			return title, err
 		}
 	}
-	w := wanted{series, p.Attributes.Title, p.Attributes.Year}
+	w := wanted{series, cmp.Or(p.Attributes.FullTitle, p.Attributes.Title), p.Attributes.Year}
 	if w.name == "" {
 		return nil, errNotFound
 	}

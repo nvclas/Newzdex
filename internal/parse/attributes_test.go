@@ -84,6 +84,34 @@ func TestEpisodesWithoutSeason(t *testing.T) {
 	}
 }
 
+func TestTheEndOfTheTitleMayBeOpen(t *testing.T) {
+	for name, want := range map[string]struct {
+		full    string
+		episode bool
+	}{
+		"The.Good.German.2006.1080p.BluRay.x264-GRP":            {"The Good German", false},
+		"Der.Film.UNCUT.German.1998.720p.BluRay.x264-GRP":       {"Der Film UNCUT German", false},
+		"Der.Film.German.S01E02.720p.HDTV.x264-GRP":             {"Der Film German", false},
+		"Der.Film.German.DL.1998.720p.BluRay.x264-GRP":          {"", false},
+		"Der.Film.1998.German.720p.BluRay.x264-GRP":             {"", false},
+		"Ghiblies.Episode.2.German.1080p.BluRay.x264-GRP":       {"Ghiblies Episode 2", true},
+		"Ghiblies.Episode.2.2002.German.1080p.BluRay.x264-GRP":  {"", false},
+		"Eine.Serie.E446.German.1080p.WEB.x264-GRP":             {"", false},
+		"Eine.Serie.S01E05.Episode.5.German.1080p.WEB.x264-GRP": {"", false},
+	} {
+		if got := Describe(name); got.FullTitle != want.full || got.EpisodeInTitle() != want.episode {
+			t.Errorf("%s: %q %v", name, got.FullTitle, got.EpisodeInTitle())
+		}
+	}
+	open := Describe("Der.Film.UNCUT.German.1998.720p.BluRay.x264-GRP")
+	if a := open.WithLanguage(false); a.Title != "Der Film UNCUT German" || !slices.Equal(a.Languages, []string{"de"}) {
+		t.Errorf("not looked up yet: %q %q", a.Title, a.Languages)
+	}
+	if a := open.WithLanguage(true); a.Title != "Der Film" || !slices.Equal(a.Languages, []string{"de"}) {
+		t.Errorf("looked up: %q %q", a.Title, a.Languages)
+	}
+}
+
 func TestLanguageBeforeTheDetails(t *testing.T) {
 	for name, want := range map[string]struct{ title, languages string }{
 		"Monster.der.Urzeit.GERMAN.DOKU.720p.HDTV.x264-TVP":      {"Monster der Urzeit", "de"},

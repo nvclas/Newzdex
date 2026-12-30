@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +30,8 @@ type Title struct {
 	TMDB    int    `json:"tmdb"`
 	TVmaze  int    `json:"tvmaze"`
 	Minutes int    `json:"minutes"` // runtime, 0 = unknown
+
+	Original string `json:"original"` // title in the language of its country
 }
 
 // IDKey is the key for an ID. source is imdb, tvdb, tmdb or tvmaze.
@@ -59,7 +62,10 @@ var foldName = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss
 // often means the single episode, so it counts last.
 func titleKey(a parse.Attributes, nfo parse.NFO) string {
 	series := a.Series() || nfo.Series
-	named := NameKey(series, a.Title, a.Year)
+	named := NameKey(series, cmp.Or(a.FullTitle, a.Title), a.Year) // stays the same whatever the decision is
+	if a.EpisodeInTitle() {
+		named = episodeKey(a)
+	}
 	switch {
 	case nfo.TVDB > 0:
 		return IDKey("tvdb", true, strconv.Itoa(nfo.TVDB))
@@ -71,6 +77,23 @@ func titleKey(a parse.Attributes, nfo parse.NFO) string {
 		return IDKey("imdb", series, nfo.IMDb)
 	}
 	return named
+}
+
+// EpisodeSource starts the keys of releases that may be a film with "Episode 2" in its
+// title. If there is none, they move to the key of the series.
+const EpisodeSource = "episode"
+
+func episodeKey(a parse.Attributes) string {
+	return EpisodeSource + NameKey(true, a.FullTitle, 0)[len("tv"):]
+}
+
+// calls tells whether the title really goes by this name.
+func (t Title) calls(name string) bool {
+	name = " " + NameKey(true, name, 0)[len("tv:"):] + " "
+	return slices.ContainsFunc([]string{t.Name, t.Original}, func(known string) bool {
+		_, words, _ := strings.Cut(NameKey(true, known, 0), ":")
+		return strings.Contains(" "+words+" ", name)
+	})
 }
 
 // ids are the keys for all known IDs.
@@ -110,10 +133,10 @@ func titleFromKey(key string) (t Title, ok bool) {
 	return t, true
 }
 
-const titleColumns = "t.series, t.name, t.year, t.imdb, t.tvdb, t.tmdb, t.tvmaze, t.minutes"
+const titleColumns = "t.series, t.name, t.year, t.imdb, t.tvdb, t.tmdb, t.tvmaze, t.minutes, t.original"
 
 func scanTitle(scan func(...any) error) (t Title, err error) {
-	err = scan(&t.Series, &t.Name, &t.Year, &t.IMDb, &t.TVDB, &t.TMDB, &t.TVmaze, &t.Minutes)
+	err = scan(&t.Series, &t.Name, &t.Year, &t.IMDb, &t.TVDB, &t.TMDB, &t.TVmaze, &t.Minutes, &t.Original)
 	return t, err
 }
 
@@ -189,8 +212,14 @@ func (s *Store) SaveTitle(key string, t *Title) error {
 	return s.index(false, func(tx conn) error {
 		const remember = "INSERT INTO title_keys VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET title_id = excluded.title_id, fetched = excluded.fetched"
 		if t == nil {
-			_, err := tx.exec("INSERT INTO title_keys VALUES (?, NULL, ?) ON CONFLICT (key) DO UPDATE SET fetched = excluded.fetched", key, now)
-			return err
+			if _, err := tx.exec("INSERT INTO title_keys VALUES (?, NULL, ?) ON CONFLICT (key) DO UPDATE SET fetched = excluded.fetched", key, now); err != nil {
+				return err
+			}
+			ids, err := tx.ids("SELECT id FROM releases WHERE title_key = ? AND attributes LIKE '%\"full_title\":%'", key)
+			if err != nil || len(ids) == 0 {
+				return err
+			}
+			return refresh(tx, ids) // this decides on their title as well
 		}
 		var id int64
 		for _, known := range t.ids() { // perhaps already known under another ID
@@ -201,15 +230,16 @@ func (s *Store) SaveTitle(key string, t *Title) error {
 				break
 			}
 		}
-		values := []any{t.Series, t.Name, t.Year, t.IMDb, t.TVDB, t.TMDB, t.TVmaze, t.Minutes}
+		values := []any{t.Series, t.Name, t.Year, t.IMDb, t.TVDB, t.TMDB, t.TVmaze, t.Minutes, t.Original}
 		if id == 0 {
-			if err := tx.row("INSERT INTO titles (series, name, year, imdb, tvdb, tmdb, tvmaze, minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+			if err := tx.row("INSERT INTO titles (series, name, year, imdb, tvdb, tmdb, tvmaze, minutes, original) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
 				values...).Scan(&id); err != nil {
 				return err
 			}
 		} else if _, err := tx.exec("UPDATE titles SET series = ?, name = ?, year = ?, imdb = coalesce(nullif(?::text, ''), imdb),"+
 			" tvdb = coalesce(nullif(?::int, 0), tvdb), tmdb = coalesce(nullif(?::int, 0), tmdb), tvmaze = coalesce(nullif(?::int, 0), tvmaze),"+
-			" minutes = coalesce(nullif(?::int, 0), minutes) WHERE id = ?", append(values, id)...); err != nil {
+			" minutes = coalesce(nullif(?::int, 0), minutes),"+
+			" original = coalesce(nullif(?::text, ''), original) WHERE id = ?", append(values, id)...); err != nil {
 			return err
 		}
 		keys := append(t.ids(), key)

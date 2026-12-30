@@ -103,6 +103,78 @@ func TestUmlautsAreFound(t *testing.T) {
 	}
 }
 
+func (f *fixture) release(text string) store.Release {
+	f.Helper()
+	_, list, err := f.db.Search(store.Query{Text: text, Limit: 1})
+	f.check(err)
+	if len(list) == 0 {
+		f.Fatalf("%s is missing", text)
+	}
+	return list[0]
+}
+
+func TestTheDatabaseDecidesWhetherItIsTheLanguage(t *testing.T) {
+	f := setup(t, "key", "The.Good.German.2006.1080p.BluRay.x264-A", "Accidents.Happen.UNCUT.German.2009.720p.BluRay.x264-B",
+		"Nie.Gehoert.German.2010.720p.BluRay.x264-C", "German.Angst.German.2015.720p.BluRay.x264-D")
+	f.Films = []fakes.Film{{ID: 1, Name: "The Good German - In den Ruinen von Berlin", Original: "The Good German", Year: 2006, IMDb: "tt0000001"},
+		{ID: 2, Name: "Accidents Happen", Year: 2009, IMDb: "tt0000002"}, {ID: 3, Name: "German Angst", Year: 2015, IMDb: "tt0000003"}}
+	check := func(when string, want map[string][2]string) {
+		t.Helper()
+		for text, w := range want {
+			if a := f.release(text).Attributes; a.Title != w[0] || strings.Join(a.Languages, ",") != w[1] {
+				t.Errorf("%s: %q %q", when, a.Title, a.Languages)
+			}
+		}
+	}
+	check("before", map[string][2]string{"accidents": {"Accidents Happen UNCUT German", "de"}, "gehoert": {"Nie Gehoert German", "de"}})
+	after := map[string][2]string{"good": {"The Good German", ""}, "accidents": {"Accidents Happen", "de"}, "gehoert": {"Nie Gehoert", "de"}, "angst": {"German Angst", "de"}}
+	f.update()
+	check("after", after)
+	f.Requests()
+	f.update()
+	if requests := f.Requests(); len(requests) != 0 {
+		t.Errorf("asked again: %q", requests)
+	}
+	check("again", after)
+}
+
+func TestTheDatabaseDecidesWhetherItIsAnEpisode(t *testing.T) {
+	f := setup(t, "key", "Ghiblies.Episode.2.German.1080p.BluRay.x264-A", "Ghiblies.Episode.3.German.1080p.BluRay.x264-A",
+		"Eine.Serie.Episode.5.German.1080p.WEB.x264-B")
+	f.Films = []fakes.Film{{ID: 1, Name: "Ghiblies: Episode 2", Year: 2002, IMDb: "tt0000001"}, {ID: 2, Series: true, Name: "Eine Serie", Year: 2020, IMDb: "tt0000002", TVDB: 77}}
+	for _, text := range []string{"ghiblies 1080p a", "serie"} {
+		if !f.release(text).Attributes.Series() {
+			t.Errorf("%s: a film before anybody has looked", text)
+		}
+	}
+	for range 3 { // an episode moves on to the key of its series, after that nothing changes any more
+		f.update()
+	}
+	f.Requests()
+	f.update()
+	if requests := f.Requests(); len(requests) != 0 {
+		t.Errorf("asked again: %q", requests)
+	}
+	film, other, series := f.release("ghiblies \"episode 2\""), f.release("ghiblies \"episode 3\""), f.release("serie")
+	if a := film.Attributes; a.Series() || a.Title != "Ghiblies Episode 2" || film.Category/1000 != 2 || film.Title == nil || film.Title.IMDb != "tt0000001" {
+		t.Errorf("film: %+v %d %+v", a, film.Category, film.Title)
+	}
+	if a := other.Attributes; a.Episode != 3 || a.Title != "Ghiblies" || other.Title != nil {
+		t.Errorf("no such film: %+v %+v", a, other.Title)
+	}
+	if a := series.Attributes; a.Episode != 5 || a.Title != "Eine Serie" || series.Category/1000 != 5 || series.Title == nil || series.Title.TVDB != 77 {
+		t.Errorf("series: %+v %d %+v", a, series.Category, series.Title)
+	}
+	for source, want := range map[string]int{"imdb:tt0000001": 1, "tvdb:77": 1} {
+		name, id, _ := strings.Cut(source, ":")
+		keys, err := f.resolver.Keys(t.Context(), name, name == "tvdb", id)
+		f.check(err)
+		if _, list, err := f.db.Search(store.Query{Titles: keys, Limit: 5}); err != nil || len(list) != want {
+			t.Errorf("%s: %d releases, %v", source, len(list), err)
+		}
+	}
+}
+
 func TestLanguageInTheTitle(t *testing.T) {
 	f := setup(t, "key", "Titanic.German.1997.1080p.BluRay.x264-A", "Stromberg.German.S01E01.720p.HDTV.x264-B", "Caligula.UNCUT.GERMAN.1979.720p.BluRay.x264-C",
 		"The.Good.German.2006.1080p.BluRay.x264-D", "The.Bad.German.2006.1080p.BluRay.x264-E")

@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -21,6 +22,12 @@ type known struct {
 	nfo                               string
 	filesTotal, expected, minutes     int
 	files                             fileSummary
+
+	name      string
+	readable  bool
+	described parse.Attributes
+	title     *Title // from the film database
+	asked     bool   // whether that has been searched
 }
 
 // refresh derives name, completeness, attributes and rating from everything stored
@@ -28,11 +35,15 @@ type known struct {
 func refresh(tx conn, ids []int64) error {
 	releases := map[int64]*known{}
 	if err := tx.each(func(scan func(...any) error) error {
-		k := &known{}
-		err := scan(&k.id, &k.prefix, &k.filesTotal, &k.expected, &k.resolved, &k.contents, &k.probe, &k.nfo, &k.minutes)
-		releases[k.id] = k
+		k, t := &known{}, Title{}
+		found := false
+		err := scan(&k.id, &k.prefix, &k.filesTotal, &k.expected, &k.resolved, &k.contents, &k.probe, &k.nfo, &k.minutes, &k.asked, &found, &t.Series, &t.Name, &t.Original)
+		if releases[k.id] = k; found {
+			k.title = &t
+		}
 		return err
-	}, "SELECT r.id, r.prefix, r.files_total, r.expected, r.resolved, r.contents, r.media, coalesce(n.text, ''), coalesce(t.minutes, 0)"+
+	}, "SELECT r.id, r.prefix, r.files_total, r.expected, r.resolved, r.contents, r.media, coalesce(n.text, ''), coalesce(t.minutes, 0),"+
+		" k.key IS NOT NULL, t.id IS NOT NULL, coalesce(t.series, FALSE), coalesce(t.name, ''), coalesce(t.original, '')"+
 		" FROM releases r LEFT JOIN nfos n ON n.release_id = r.id LEFT JOIN title_keys k ON k.key = r.title_key AND r.title_key <> ''"+
 		" LEFT JOIN titles t ON t.id = k.title_id WHERE r.id = ANY(?)", pq.Array(ids)); err != nil {
 		return err
@@ -50,6 +61,12 @@ func refresh(tx conn, ids []int64) error {
 		return err
 	}
 
+	for _, k := range releases {
+		k.describe()
+	}
+	if err := decideTitles(tx, releases); err != nil {
+		return err
+	}
 	rows := newTable(len(releases))
 	for _, k := range releases {
 		if err := k.judge(rows); err != nil {
@@ -93,16 +110,56 @@ const (
 	fileOverhead    = 550
 )
 
+// describe reads the name.
+func (k *known) describe() {
+	if k.name = k.resolved; k.name == "" {
+		k.name = parse.ChooseName(k.prefix, k.files.archive())
+	}
+	k.described = parse.Attributes{Season: -1, Episode: -1, LastEpisode: -1, Languages: []string{}}
+	if k.readable = parse.NameFlags(k.name) == 0; k.readable {
+		k.described = parse.Describe(k.name)
+	}
+}
+
+// decideTitles settles where the title ends if the name leaves that open. An episode
+// is looked up under a key of its own, so that "Ghiblies Episode 1" is independent of
+// "Ghiblies Episode 2".
+func decideTitles(tx conn, releases map[int64]*known) error {
+	episodes := map[string][]*known{}
+	for _, k := range releases {
+		switch a := k.described; {
+		case a.EpisodeInTitle():
+			episodes[episodeKey(a)] = append(episodes[episodeKey(a)], k)
+		case a.FullTitle != "" && (k.title == nil || !k.title.calls(a.FullTitle)):
+			k.described = a.WithLanguage(k.asked)
+		}
+	}
+	if len(episodes) == 0 {
+		return nil
+	}
+	return tx.each(func(scan func(...any) error) error {
+		var key string
+		var film bool
+		err := scan(&key, &film)
+		for _, k := range episodes[key] {
+			if film {
+				k.described = k.described.AsFilm()
+			} else {
+				k.described.FullTitle = "" // an episode after all
+			}
+		}
+		return err
+	}, "SELECT k.key, coalesce(NOT t.series, FALSE) FROM title_keys k LEFT JOIN titles t ON t.id = k.title_id WHERE k.key = ANY(?)",
+		pq.Array(slices.Collect(maps.Keys(episodes))))
+}
+
 func (k *known) judge(out *table) error {
 	files := k.files
 	base := files.archive()
 	// With PAR2 it also shows when whole files are missing that no counter mentions
 	filesTotal := max(k.filesTotal, len(files.names), k.expected+files.repair)
 
-	name := k.resolved
-	if name == "" {
-		name = parse.ChooseName(k.prefix, base)
-	}
+	name, readable := k.name, k.readable
 	e := parse.Evidence{Name: name, Files: files.names, Contents: splitLines(k.contents), Minutes: k.minutes, Groups: files.groups}
 	slices.Sort(e.Groups)
 	if k.probe != "" {
@@ -116,11 +173,7 @@ func (k *known) judge(out *table) error {
 		nfo = parse.ReadNFO(k.nfo)
 	}
 	e.Minutes = cmp.Or(e.Minutes, nfo.Minutes)
-	readable := parse.NameFlags(name) == 0
-	e.Described = parse.Attributes{Season: -1, Episode: -1, LastEpisode: -1, Languages: []string{}}
-	if readable {
-		e.Described = parse.Describe(name)
-	}
+	e.Described = k.described
 	named := e.Described // what the name promises, the content is measured against it
 
 	completion := 100 * math.Min(1, float64(files.parts)/float64(max(files.partsTotal, 1))) * float64(len(files.names)) / float64(max(filesTotal, 1))

@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS titles (
     imdb TEXT NOT NULL, tvdb INTEGER NOT NULL, tmdb INTEGER NOT NULL, tvmaze INTEGER NOT NULL,
     minutes INTEGER NOT NULL               -- runtime, 0 = unknown
 );
+ALTER TABLE titles ADD COLUMN IF NOT EXISTS original TEXT NOT NULL DEFAULT ''; -- original title
 CREATE TABLE IF NOT EXISTS title_keys (
     key TEXT PRIMARY KEY,
     title_id BIGINT REFERENCES titles ON DELETE CASCADE, -- NULL = nothing found

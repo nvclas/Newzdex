@@ -32,6 +32,10 @@ type Attributes struct {
 	Multi       bool     `json:"multi"`     // several audio tracks
 	Version     string   `json:"version"`   // PROPER, REPACK
 	Group       string   `json:"group"`
+
+	// FullTitle is set if only a film database can tell whether the title ends with the
+	// language or the episode: "The Good German", "Ghiblies Episode 2"
+	FullTitle string `json:"full_title,omitempty"`
 }
 
 // label maps different spellings to one name. points count towards the quality
@@ -205,9 +209,11 @@ func Describe(name string) Attributes {
 	}
 	a.Languages = append(a.Languages, findLanguages(details, false)...)
 	if len(a.Languages) == 0 { // "Title.German.DOKU.720p"
-		if at := languageAtEnd(text[:end], a.Year > 0 || a.Series()); at > 0 {
+		if at, certain := languageAtEnd(text[:end], a.Year > 0 || a.Series()); at > 0 && certain {
 			details, end = text[at:], at
 			a.Languages = append(a.Languages, findLanguages(details, false)...)
+		} else if at > 0 {
+			a.FullTitle = cleanTitle(text[:end], nil)
 		}
 	}
 	a.Multi = multiRe.MatchString(details)
@@ -273,6 +279,9 @@ func (a *Attributes) findCounted(text string) int {
 	}
 	a.Episode = atoi(text[number[0]:number[1]])
 	a.LastEpisode = a.Episode
+	if m[4] >= 0 && strings.EqualFold(text[m[4]:m[5]], "episode") {
+		a.FullTitle = cleanTitle(text[:number[1]], nil)
+	}
 	for _, i := range []int{8, 10} {
 		if m[i] < 0 {
 			continue
@@ -282,6 +291,32 @@ func (a *Attributes) findCounted(text string) int {
 		}
 	}
 	return m[0]
+}
+
+// EpisodeInTitle tells whether this is or may be a film with "Episode 2" in its title.
+func (a Attributes) EpisodeInTitle() bool {
+	return a.FullTitle != "" && len(WithoutLanguage(a.FullTitle)) == 0
+}
+
+// AsFilm is the decision that the episode belongs to the title.
+func (a Attributes) AsFilm() Attributes {
+	a.Title, a.Season, a.Episode, a.LastEpisode = a.FullTitle, -1, -1, -1
+	return a
+}
+
+// WithLanguage is the decision that the title ends with the language. It is the usual
+// case, so it counts until the film database has been asked (asked). The title only
+// becomes shorter after that.
+func (a Attributes) WithLanguage(asked bool) Attributes {
+	shorter := WithoutLanguage(a.FullTitle)
+	if len(shorter) == 0 || len(a.Languages) > 0 {
+		return a
+	}
+	a.Languages = findLanguages(strings.TrimPrefix(a.FullTitle, shorter[0]), false)
+	if asked {
+		a.Title = shorter[len(shorter)-1]
+	}
+	return a
 }
 
 // filmEpisode tells whether "Episode 5" belongs to the title of a film: "Star Wars Episode 5",

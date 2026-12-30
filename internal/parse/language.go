@@ -101,25 +101,24 @@ var (
 
 // languageAtEnd returns the position of a language that ends the part of a name before
 // the details, otherwise 0. It may be followed by extras such as "DOKU". Before a year
-// or an episode (dated) it takes these or brackets to tell "Title.German.DL.2002" from
-// "The.Good.German.2006".
-func languageAtEnd(head string, dated bool) int {
+// or an episode (dated) it takes these or brackets to be certain: "Title.German.DL.2002"
+// is, "The.Good.German.2006" is not.
+func languageAtEnd(head string, dated bool) (at int, certain bool) {
 	words := headWordRe.FindAllStringIndex(head, -1)
 	for n := len(words) - 1; n > 0; n-- {
 		raw := head[words[n][0]:words[n][1]]
 		word := strings.ToLower(strings.Trim(raw, "()[]{}-–|,"))
 		if len(word) > 3 && languageCodes[word] != "" {
-			certain := n < len(words)-1 || strings.ContainsAny(raw, "([{")
-			if !certain && dated || subtitledRe.MatchString(head[words[n][0]:]) {
-				return 0
+			if subtitledRe.MatchString(head[words[n][0]:]) {
+				return 0, false
 			}
-			return words[n][0]
+			return words[n][0], !dated || n < len(words)-1 || strings.ContainsAny(raw, "([{")
 		}
 		if word != "" && !extras[word] && !isExtraLabel(word) {
-			return 0
+			return 0, false
 		}
 	}
-	return 0
+	return 0, false
 }
 
 func isExtraLabel(word string) bool {

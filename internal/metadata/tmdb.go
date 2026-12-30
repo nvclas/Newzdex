@@ -120,7 +120,8 @@ func (r *Resolver) tmdbDetails(ctx context.Context, key string, series bool, id 
 		return nil, err
 	}
 	t := &store.Title{Series: series, Name: d.Title + d.Name, Year: year(d.ReleaseDate + d.FirstAirDate), IMDb: d.IMDb + d.ExternalIDs.IMDb,
-		TVDB: d.ExternalIDs.TVDB, TMDB: d.ID, Minutes: d.Runtime}
+		TVDB: d.ExternalIDs.TVDB, TMDB: d.ID, Minutes: d.Runtime,
+		Original: d.OriginalTitle + d.OriginalName}
 	if len(d.RunTimes) > 0 {
 		t.Minutes = d.RunTimes[0]
 	}
