@@ -27,6 +27,8 @@ func (s *Store) Recalculate(ctx context.Context, progress func(done, total int64
 		Scan(&version, &total); err != nil || version == strconv.Itoa(rules) {
 		return err
 	}
+	s.shrinking.Lock() // what is being rewritten takes up space twice, nothing has to go because of that
+	defer s.shrinking.Unlock()
 	log.Printf("New rules: rating %d releases again", total)
 	if err := s.correctStored(); err != nil {
 		return err

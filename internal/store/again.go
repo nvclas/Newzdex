@@ -111,10 +111,14 @@ func (s *Store) readAgainScattered(ctx context.Context) error {
 	return nil
 }
 
-const repackAtOnce = 500
+const (
+	repackAtOnce = 500
+	reuseAfter   = 20 // so many steps at least lie between two VACUUMs, each of which reads all indexes
+)
 
 // repack brings the articles of each file into one block. Reading leaves a block per
-// batch behind, and earlier versions packed them less tightly.
+// batch behind, and earlier versions packed them less tightly. VACUUM in between makes
+// room for the next blocks, otherwise the table would grow to twice its size.
 func (s *Store) repack(ctx context.Context) error {
 	ids, err := s.db.ids("SELECT file_id FROM packs GROUP BY file_id HAVING count(*) > 1 OR bool_or(substring(data FROM 1 FOR 1) <> ?) ORDER BY file_id", []byte{byColumn})
 	if err != nil {
@@ -123,12 +127,18 @@ func (s *Store) repack(ctx context.Context) error {
 	if len(ids) > 0 {
 		log.Printf("Packing the articles of %d files more tightly", len(ids))
 	}
+	every, steps := max(reuseAfter, len(ids)/repackAtOnce/10), 0
 	for some := range slices.Chunk(ids, repackAtOnce) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err := s.lookups(func(tx conn) error { return repack(tx, some) }); err != nil {
 			return err
+		}
+		if steps++; steps%every == 0 {
+			if _, err := s.db.exec("VACUUM (TRUNCATE FALSE) packs"); err != nil {
+				return err
+			}
 		}
 	}
 	return s.lookups(func(conn) error { s.files.clear(); return nil }) // it knows the previous sizes

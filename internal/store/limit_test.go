@@ -113,6 +113,48 @@ func TestLoweringTheLimitGivesSpaceBack(t *testing.T) {
 	}
 }
 
+func TestDeadRowsAreNoReasonToDelete(t *testing.T) {
+	s := open(t)
+	s.fill(t, 2, 300, true)
+	check(t, s.vacuum("VACUUM (TRUNCATE FALSE)"))
+	before, err := s.used()
+	check(t, err)
+	for range 2 {
+		_, err := s.db.exec("UPDATE packs SET data = data || ''::bytea")
+		check(t, err)
+	}
+	s.setLimit(t, float64(before)*1.15/1e6)
+	if used, err := s.used(); err != nil || float64(used) < float64(before)*1.15 {
+		t.Fatalf("%d bytes, now %d: too few dead rows for this test (%v)", before, used, err)
+	}
+	if removed, err := s.Shrink(t.Context()); err != nil || removed != 0 {
+		t.Errorf("%d releases deleted, %v", removed, err)
+	}
+}
+
+func TestNothingGoesWhileRulesAreApplied(t *testing.T) {
+	s := open(t)
+	s.fill(t, 2, 300, true)
+	_, err := s.db.exec("INSERT INTO settings VALUES ('rules', '0') ON CONFLICT (name) DO UPDATE SET value = excluded.value")
+	check(t, err)
+	size, err := s.databaseSize()
+	check(t, err)
+	s.setLimit(t, float64(size)*0.8/1e6)
+	asked := false
+	check(t, s.Recalculate(t.Context(), func(_, _ int64) {
+		asked = true
+		if removed, err := s.Shrink(t.Context()); err != nil || removed != 0 {
+			t.Errorf("%d releases deleted, %v", removed, err)
+		}
+	}))
+	if !asked {
+		t.Error("the rules were not applied")
+	}
+	if removed, err := s.Shrink(t.Context()); err != nil || removed == 0 {
+		t.Errorf("afterwards %d deleted, %v", removed, err)
+	}
+}
+
 func TestWithoutMeasuringReadingStops(t *testing.T) {
 	s := open(t)
 	s.fill(t, 1, 5, true)

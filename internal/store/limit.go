@@ -85,6 +85,14 @@ func (s *Store) Shrink(ctx context.Context) (removed int64, err error) {
 		return 0, err
 	}
 	goal := int64(afterwards * float64(limit))
+	if used > limit { // rewritten and deleted rows count as used until VACUUM has seen them
+		if err := s.vacuum("VACUUM (TRUNCATE FALSE)"); err != nil {
+			return 0, err
+		}
+		if used, err = s.used(); err != nil {
+			return 0, err
+		}
+	}
 	if used > limit {
 		for used > goal && ctx.Err() == nil {
 			n, err := s.evict(ctx, used-goal)

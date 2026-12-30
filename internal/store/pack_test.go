@@ -92,6 +92,29 @@ func TestStoredFilesArePackedAgain(t *testing.T) {
 	}
 }
 
+func TestPackingAgainReusesTheSpace(t *testing.T) {
+	s := open(t)
+	size := func() (bytes int64) {
+		check(t, s.db.row("SELECT pg_total_relation_size('packs')").Scan(&bytes))
+		return bytes
+	}
+	_, err := s.db.exec("ALTER TABLE packs DROP CONSTRAINT packs_file_id_fkey") // the files do not matter here
+	check(t, err)
+	// Damaged blocks keep their size, so that only the way of writing counts
+	_, err = s.db.exec("INSERT INTO packs SELECT n % 40000 + 1, ?::bytea || decode(repeat(md5(n::text), 40), 'hex') FROM generate_series(1, 80000) n", []byte{byColumn, 255, 255, 255})
+	check(t, err)
+	before := size()
+	check(t, s.repack(t.Context()))
+	if after := size(); after > before*3/2 {
+		t.Errorf("grew from %d to %d bytes", before, after)
+	}
+	var blocks int
+	check(t, s.db.row("SELECT count(*) FROM packs").Scan(&blocks))
+	if blocks != 80000 {
+		t.Errorf("%d blocks", blocks)
+	}
+}
+
 // blockCount counts the blocks without reading them.
 func blockCount(t *testing.T, s *Store) (files, blocks int, exact bool) {
 	check(t, s.db.row("SELECT (SELECT count(*) FROM files), (SELECT count(*) FROM packs), (SELECT sum(packed) FROM files) = (SELECT sum(length(data)) FROM packs)").Scan(&files, &blocks, &exact))

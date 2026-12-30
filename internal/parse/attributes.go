@@ -129,6 +129,7 @@ var (
 	seasonRe    = regexp.MustCompile(`(?i)\b(?:S|(?:Season|Staffel)[ ._]?)(\d{1,2})\b`)
 	countedRe   = regexp.MustCompile(`(?i)[^\pL\d](?:E(\d{2,4})|(Ep|Episode|Folge)[ .-]*(\d{1,4}))(?:[ .+-]*E(\d{2,4})|-(\d{2,4}))?\b`)
 	airDateRe   = regexp.MustCompile(`\b((?:19|20)\d{2})[ .-](0[1-9]|1[0-2])[ .-](0[1-9]|[12]\d|3[01])\b`)
+	yearNextRe  = regexp.MustCompile(`^[ .(\[-]+(?:19|20)\d{2}\b`)
 	starWarsRe  = regexp.MustCompile(`(?i)\bstar[ .]wars[ .-]*$`)
 	yearRe      = regexp.MustCompile(`\b(?:19|20)\d{2}\b`)
 	channelsRe  = regexp.MustCompile(`(?:^|\D)([1257][ .][01])(?:\D|$)`)
@@ -267,8 +268,8 @@ func (a *Attributes) findCounted(text string) int {
 	number := m[2:4]
 	if number[0] < 0 {
 		number = m[6:8]
-		if strings.EqualFold(text[m[4]:m[5]], "episode") && starWarsRe.MatchString(text[:m[0]]) {
-			return len(text) // these are films
+		if strings.EqualFold(text[m[4]:m[5]], "episode") && (starWarsRe.MatchString(text[:m[0]]) || yearNextRe.MatchString(text[number[1]:])) {
+			return len(text) // these are films, "E105.2007" on the other hand is an episode
 		}
 	}
 	a.Episode = atoi(text[number[0]:number[1]])
