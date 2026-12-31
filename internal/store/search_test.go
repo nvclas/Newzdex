@@ -17,7 +17,8 @@ func TestSearchSyntax(t *testing.T) {
 	cases := map[string][]string{
 		"debian": {"Debian.12.live", "Debian.12.netinst"}, "deb live": {"Debian.12.live"},
 		"debian -netinst": {"Debian.12.live"}, "kase ubersicht": {"Käse_Übersicht"}, "KÄSE": {"Käse_Übersicht"},
-		"debian windows": nil, "***": nil, "-live": nil,
+		"debian windows": nil, "***": nil, "-": nil, "-live": {"Debian.12.netinst", "Käse_Übersicht"}, "-debian -kase": nil,
+		"debian - live": {"Debian.12.live"}, "12-live": {"Debian.12.live"}, "debian -12-live": {"Debian.12.netinst"},
 	}
 	for text, want := range cases {
 		got := names(s.find(t, Query{Text: text, Sort: "name", Ascending: true}))

@@ -71,7 +71,7 @@ type term struct {
 	exclude      bool // "-word"
 }
 
-// parseTerms takes an input apart. found is false if it contains nothing to search for.
+// parseTerms takes an input apart. found is false if it is empty or only excludes something.
 func parseTerms(text string) (terms []term, found bool) {
 	for _, word := range strings.Fields(text) {
 		tokens := searchWords(word)
@@ -124,10 +124,7 @@ func quoteWords(words []string) []string {
 // searchQuery translates what was typed into the search field; "" means that there is
 // nothing to search for.
 func searchQuery(text string) string {
-	terms, found := parseTerms(text)
-	if !found {
-		return ""
-	}
+	terms, _ := parseTerms(text)
 	return tsquery(terms, true)
 }
 
