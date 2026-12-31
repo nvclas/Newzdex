@@ -117,6 +117,9 @@ func (f File) Unreadable() int {
 
 // ChooseName picks the more meaningful one of title and file name.
 func ChooseName(prefix, base string) string {
+	if base != "" && Advert(prefix, base) {
+		prefix = ""
+	}
 	prefix, base = withoutAdverts(prefix), withoutAdverts(base)
 	if archiveRe.MatchString(prefix) { // "film.part07.rar" stands for all of its volumes
 		prefix = stripExtensions(prefix)

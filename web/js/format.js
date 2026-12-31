@@ -50,7 +50,7 @@ export function duration(seconds) {
 
 // Parent categories in the order in which people look for them
 export const CATEGORIES = ["2000", "5000", "3000", "4000", "7000", "1000", "8000", "6000"];
-const DETAILED = [2030, 2040, 2045, 3010, 3020, 3030, 3040, 4010, 4020, 4030, 4050, 4070, 5030, 5040, 5045, 5070, 7010, 7020, 7030];
+const DETAILED = [2030, 2040, 2045, 3010, 3020, 3030, 3040, 4010, 4020, 4030, 4050, 4070, 5030, 5040, 5045, 5060, 5070, 7010, 7020, 7030];
 
 export function category(id) {
   const parent = String(Math.floor(id / 1000) * 1000);

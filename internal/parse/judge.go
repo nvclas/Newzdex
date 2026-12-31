@@ -20,6 +20,7 @@ type Evidence struct {
 	Size      int64       // projected to 100 percent
 	Media     *media.Info // headers of the film, if they were read
 	Minutes   int         // runtime according to the NFO or a film database
+	Film      bool        // the film database has a film by this title
 }
 
 // Note explains a junk reason, so that false alarms can be understood.

@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,7 +20,7 @@ var Categories = []Category{
 	{2000, "Movies", []Category{{2030, "SD", nil}, {2040, "HD", nil}, {2045, "UHD", nil}}},
 	{3000, "Audio", []Category{{3010, "MP3", nil}, {3020, "Video", nil}, {3030, "Audiobook", nil}, {3040, "Lossless", nil}}},
 	{4000, "PC", []Category{{4010, "0day", nil}, {4020, "ISO", nil}, {4030, "Mac", nil}, {4050, "Games", nil}, {4070, "Android", nil}}},
-	{5000, "TV", []Category{{5030, "SD", nil}, {5040, "HD", nil}, {5045, "UHD", nil}, {5070, "Anime", nil}}},
+	{5000, "TV", []Category{{5030, "SD", nil}, {5040, "HD", nil}, {5045, "UHD", nil}, {5060, "Sport", nil}, {5070, "Anime", nil}}},
 	{6000, "XXX", nil},
 	{7000, "Books", []Category{{7010, "Mags", nil}, {7020, "EBook", nil}, {7030, "Comics", nil}}},
 	{8000, "Other", []Category{{8010, "Misc", nil}}},
@@ -54,6 +55,11 @@ var (
 	magazineRe  = regexp.MustCompile(`(?i)\b(?:magazin|magazine|zeitschrift|zeitung|ausgabe|issue)\b|\bnr[ .]?\d+\b`)
 	comicRe     = regexp.MustCompile(`(?i)\b(?:comic|comics|manga)\b`)
 
+	documentaryRe = regexp.MustCompile(`(?i)\bdo[ck]u(?:mentary|mentation)?\b`)
+	seriesRe      = regexp.MustCompile(`(?i)\b(?:tv|die|mini|komplette)[ .-]?serie\b|\bcomplete[ .]series\b`)
+	sportRe       = regexp.MustCompile(`(?i)\b(?:spieltag|bundesliga|(?:premier|champions|europa|conference)[ .]league|dfb[ .-]pokal` +
+		`|formel[ .]?1|formula[ .]?1|moto ?gp|dtm|wwe|wrestlemania|ufc[ .]\d+|nfl|(?:fifa|fussball|handball|eishockey)[ .-]*(?:wm|em))\b`)
+
 	consoleRe  = regexp.MustCompile(`\.(?:console|nintendo|playstation|ps\d|xbox|wii)`)
 	tvGroupRe  = regexp.MustCompile(`\.(?:tv|hdtv|teevee|tvseries)\b`)
 	movieRe    = regexp.MustCompile(`\.(?:movies|dvd|x264|x265|bluray|uhd|moovee)`)
@@ -68,6 +74,8 @@ type hints struct {
 	Attributes
 	text, group string
 	extensions  map[string]bool
+	film        bool // according to the film database
+	episodes    bool // the files are episodes
 }
 
 func (e hints) has(names string) bool {
@@ -154,9 +162,10 @@ const (
 
 // Categorize classifies a release by name, groups and file names.
 func Categorize(known Evidence) int {
-	e := hints{known.Described, strings.ReplaceAll(known.Name, "_", " "), strings.ToLower(strings.Join(known.Groups, " ")), map[string]bool{}}
+	e := hints{known.Described, strings.ReplaceAll(known.Name, "_", " "), strings.ToLower(strings.Join(known.Groups, " ")), map[string]bool{}, known.Film, false}
 	for _, file := range slices.Concat(known.Files, known.Contents) {
 		e.extensions[Extension(file)] = true
+		e.episodes = e.episodes || video[Extension(file)] && !IsSample(file) && episodesRe.MatchString(strings.ReplaceAll(path.Base(file), "_", " "))
 	}
 	for _, rule := range categoryRules {
 		if !rule.applies(e) {
@@ -172,10 +181,14 @@ func Categorize(known Evidence) int {
 
 func videoCategory(e hints) int {
 	parent := 2000
+	documentary := documentaryRe.MatchString(e.text)
+	series := e.Series() || e.episodes || seriesRe.MatchString(e.text)
 	switch {
-	case e.in(".anime") && (e.Series() || e.Year == 0):
+	case e.Season < 0 && !documentary && sportRe.MatchString(e.text):
+		return 5060
+	case e.in(".anime") && (series || e.Year == 0):
 		return 5070
-	case e.Series(), e.Year == 0 && tvGroupRe.MatchString(e.group):
+	case series, e.Year == 0 && (documentary && e.Source == "HDTV" || tvGroupRe.MatchString(e.group) && !e.cinema(documentary)):
 		parent = 5000
 	}
 	switch e.Resolution {
@@ -190,4 +203,9 @@ func videoCategory(e hints) int {
 		return parent + 30
 	}
 	return parent
+}
+
+// cinema tells whether something from a group for series is a film all the same.
+func (e hints) cinema(documentary bool) bool {
+	return e.film || !documentary && (e.Source == "BluRay" || e.Source == "Remux")
 }

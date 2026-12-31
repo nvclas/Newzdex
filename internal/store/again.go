@@ -35,6 +35,41 @@ func (s *Store) readAgainTurned(ctx context.Context) error {
 	return nil
 }
 
+// readAgainAdverts takes uploads apart that became one release, because the same
+// advertisement was taken for their title.
+func (s *Store) readAgainAdverts(ctx context.Context) error {
+	var mixed, single []int64
+	if err := s.db.each(func(scan func(...any) error) error {
+		var id int64
+		var prefix, base string
+		var bases int
+		if err := scan(&id, &prefix, &base, &bases); err != nil || !parse.Advert(prefix, base) {
+			return err
+		}
+		if bases > 1 {
+			mixed = append(mixed, id)
+		} else {
+			single = append(single, id)
+		}
+		return nil
+	}, "SELECT r.id, r.prefix, max(f.base), count(DISTINCT lower(f.base)) FROM releases r JOIN files f ON f.release_id = r.id WHERE r.prefix <> '' GROUP BY r.id ORDER BY r.id"); err != nil {
+		return err
+	}
+	if len(mixed) > 0 {
+		log.Printf("Taking %d releases apart that had an advertisement as their title", len(mixed))
+	}
+	for some := range slices.Chunk(mixed, 20) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err := s.lookups(func(tx conn) error { return s.readAgain(tx, some) }); err != nil {
+			return err
+		}
+	}
+	_, err := s.db.exec("UPDATE releases SET prefix = '' WHERE id = ANY(?)", pq.Array(single))
+	return err
+}
+
 // readAgain puts releases together anew. It keeps everything: whether something is
 // wanted was decided when it was read, and cleaning up is up to Purge.
 func (s *Store) readAgain(tx conn, releases []int64) error {

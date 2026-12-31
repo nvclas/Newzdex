@@ -131,11 +131,12 @@ curl -X POST "http://<address>:8080/api/v1/playback?apikey=<key>" -d '{"source":
 
 If the end is never reported, a playback counts as over after four hours. With `"minutes"` you set a different duration. Instead of pausing entirely you can also allow a number of connections.
 
-Signals work as well:
+Signals work as well. Do not send them with `docker kill`: Docker then takes the container for stopped by hand and does not start it after a reboot.
 
 ```sh
-docker kill -s USR1 newzdex    # pause backfill and checks
-docker kill -s USR2 newzdex    # resume
+pid=$(docker inspect -f '{{.State.Pid}}' newzdex)
+sudo kill -USR1 "$pid"    # pause backfill and checks
+sudo kill -USR2 "$pid"    # resume
 ```
 
 ### Cron instead of an interval

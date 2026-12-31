@@ -8,7 +8,7 @@ import (
 
 // rules is the version of the rules in refresh.go and parse. Whoever changes
 // something there that should apply to what is stored already increases it.
-const rules = 11
+const rules = 12
 
 const saveRules = "INSERT INTO settings VALUES ('rules', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value"
 
@@ -34,6 +34,9 @@ func (s *Store) Recalculate(ctx context.Context, progress func(done, total int64
 		return err
 	}
 	if err := s.readAgainTurned(ctx); err != nil {
+		return err
+	}
+	if err := s.readAgainAdverts(ctx); err != nil {
 		return err
 	}
 	if err := s.readAgainScattered(ctx); err != nil {

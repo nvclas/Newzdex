@@ -233,6 +233,9 @@ func (c *candidate) fits(f *newFile) bool {
 			bases[other.base] = true
 		} else if f.Prefix == "" && f.Volume && other.volume && !strings.EqualFold(other.base, f.Base) {
 			return false // a different archive set without a common title
+		} else if f.Advert && !strings.EqualFold(other.base, f.Base) && parse.Distinctive(f.Base) && parse.Distinctive(other.base) &&
+			!parse.IsSample(f.Base) && !parse.IsSample(other.base) {
+			return false // the NFO of the next film
 		}
 	}
 	return !hidden || len(c.files) > 0

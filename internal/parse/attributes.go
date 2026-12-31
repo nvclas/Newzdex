@@ -132,6 +132,7 @@ var (
 	crossRe     = regexp.MustCompile(`(?i)\b(\d{1,2})x(\d{2,3})\b`)
 	seasonRe    = regexp.MustCompile(`(?i)\b(?:S|(?:Season|Staffel)[ ._]?)(\d{1,2})\b`)
 	countedRe   = regexp.MustCompile(`(?i)[^\pL\d](?:E(\d{2,4})|(Ep|Episode|Folge)[ .-]*(\d{1,4}))(?:[ .+-]*E(\d{2,4})|-(\d{2,4}))?\b`)
+	rangeRe     = regexp.MustCompile(`(?i)[^\pL\d]E\d{2,3} ?- ?E\d{2,3}\b`)
 	airDateRe   = regexp.MustCompile(`\b((?:19|20)\d{2})[ .-](0[1-9]|1[0-2])[ .-](0[1-9]|[12]\d|3[01])\b`)
 	starWarsRe  = regexp.MustCompile(`(?i)\b(?:star[ .]wars|krieg[ .]der[ .]sterne)[ .-]*$`)
 	yearRe      = regexp.MustCompile(`\b(?:19|20)\d{2}\b`)
@@ -175,7 +176,7 @@ func Describe(name string) Attributes {
 	}
 	codec, at := match(codecs, text)
 	end = min(end, at)
-	marked := end < len(text) // only now are year, source and group unambiguous
+	marked := end < len(text) || rangeRe.MatchString(text) // only now are year, source and group unambiguous
 	if marked && !a.Series() {
 		end = a.findCounted(text[:end])
 	}

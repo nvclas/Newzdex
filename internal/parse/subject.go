@@ -28,6 +28,7 @@ type File struct {
 	Volume  bool   // belongs to an archive set (rar, par2, …)
 	Prefix  string // title text outside of the file name
 	Subject string // subject, normalized to part 1
+	Advert  bool   // there was only an advertisement instead of a title
 }
 
 var (
@@ -216,6 +217,9 @@ func (p Part) Describe() (f File, ok bool) {
 	}
 	f.Base = stripExtensions(f.Name)
 	f.Volume = volumeRe.MatchString(f.Name)
+	if f.Advert = f.Name != "" && Advert(f.Prefix, f.Base); f.Advert {
+		f.Prefix = ""
+	}
 	return f, f.Name != ""
 }
 

@@ -48,3 +48,27 @@ func TestCreditIsNotTheName(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAnAdvert(t *testing.T) {
+	for _, text := range []string{
+		">>>Somebody for Usenet-Example.info and Powered by Example.com<<<", "partner of www.example.info", "<TOWN><www.town.ag > <partner of www.example.info >",
+		"< TOWN >< www.usenet-town.com >[sponsored by www.example.com ]", "....::::www.example.info::::....", "> Usenet-Example.online >>> No.1 NZB source<<<<",
+		"(ABC) - Usenet-Some-Boys powered by SomeUsenet.", "www.example.com [Sponsored by Somenews]", "<example.org> - ID - 1321267392",
+	} {
+		if !Advert(text, "") || ChooseName(text, "Der.Weg.2010.German.720p.x264-GRP") != "Der.Weg.2010.German.720p.x264-GRP" {
+			t.Errorf("%q is an advertisement", text)
+		}
+	}
+	for _, text := range []string{
+		"", "Hustensaft", "Stand.by.me", "Talk.to.me", "Alles.in.Ordnung", "Hustensaft www.example.org", "<<<some-forum.info>>> Hustensaft <<<Powered by https://example.com><",
+		"1984 [www.example.org]", "{for.example.info} ->>Der.Weg.German.1080p.BluRay.x264-GRP<<-", "Uploader.Presents-Der.Weg.2010", "Usenet", "Film (2010)",
+	} {
+		if Advert(text, "") {
+			t.Errorf("%q is no advertisement", text)
+		}
+	}
+	const nickname = "<<<example.info>>> Hustensaft <<<Powered by https://example.com>< >< 03/24 >< >"
+	if !Advert(nickname, "Der.Weg.2010.German.720p.x264-GRP") || Advert(nickname, "x7Yq") || Advert(nickname, "grp-saft") {
+		t.Error("the file name decides")
+	}
+}

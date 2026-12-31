@@ -174,6 +174,7 @@ func (k *known) judge(out *table) error {
 	}
 	e.Minutes = cmp.Or(e.Minutes, nfo.Minutes)
 	e.Described = k.described
+	e.Film = k.title != nil && !k.title.Series && k.title.calls(cmp.Or(k.described.FullTitle, k.described.Title))
 	named := e.Described // what the name promises, the content is measured against it
 
 	completion := 100 * math.Min(1, float64(files.parts)/float64(max(files.partsTotal, 1))) * float64(len(files.names)) / float64(max(filesTotal, 1))

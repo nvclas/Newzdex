@@ -62,3 +62,44 @@ func withoutArrows(text string) string {
 	}
 	return best
 }
+
+const domain = `(?:https?://)?(?:[\pL\d-]+\.)+(?:org|com|info|eu|net|to|cc|biz|nl|cx|in|ws|me|tv|ag|online|xxx)\b(?:/\S*)?`
+
+var (
+	domainRe  = regexp.MustCompile(`(?i)` + domain)
+	forumRe   = regexp.MustCompile(`(?i)[\pL\d_-]+ for ` + domain) // "Somebody for example.info"
+	sponsorRe = regexp.MustCompile(`(?i)\b(?:sponsored|powere?d|presented|partner)[ .]+(?:by|of)[ .]+[^\s<>\[\]]+`)
+	tagRe     = regexp.MustCompile(`\(\pL{2,5}\)|(?i:\busenet(?:-[\pL\d]+)+)`)
+	// Without one of these it may be a title like "Stand.by.me"
+	certainRe = regexp.MustCompile(`(?i)https?:|www\.|[<>]|\.(?:org|com|info|eu|net|ag|online)\b`)
+	placeRe   = regexp.MustCompile(`\b\d+/\d+\b`)
+	filler    = set("and und the of by for from have fun no nzb source team usenet to you id")
+)
+
+// Advert tells whether a text only advertises a forum or a provider, such as ">>>Somebody
+// for example.info and Powered by example.com<<<". Somebody who posts everything like that
+// has no titles, only file names. In "<<<example.info>>> Somebody <<<Powered by example.com>"
+// the word could also be a title, there it takes a telling file name.
+func Advert(text, file string) bool {
+	if !certainRe.MatchString(text) && !sponsorRe.MatchString(text) || !domainRe.MatchString(text) && !sponsorRe.MatchString(text) {
+		return false
+	}
+	unknown := 0
+	if sponsorRe.MatchString(text) && domainRe.MatchString(text) && Distinctive(file) {
+		unknown = 1
+	}
+	domains := strings.ToLower(strings.Join(domainRe.FindAllString(text, -1), " "))
+	rest := text
+	for _, re := range []*regexp.Regexp{forumRe, sponsorRe, domainRe, tagRe, placeRe} {
+		rest = re.ReplaceAllString(rest, " ")
+	}
+	for _, word := range Words(strings.ToLower(rest)) {
+		number := !strings.ContainsFunc(word, isLetter) && (len(word) == 1 || len(word) > 5) // of a forum post
+		if !number && !filler[word] && !(len(word) > 2 && strings.Contains(domains, word)) {
+			if unknown--; unknown < 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
